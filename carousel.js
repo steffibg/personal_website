@@ -1,70 +1,133 @@
-/* Simple slideshow for every .carousel on the page.
-   - Shows one image/video at a time
-   - ← / → buttons, click on an image = next, swipe on phones
-   - Hides the arrows if a project has only one image/video */
+/* Horizontal strip for every .carousel on the page.
+   - All images/videos side by side, scaled to one shared height
+   - ← / → buttons step from image to image, arrows grey out at both ends
+   - Click on an image = scroll it to the left edge (or step on if it is already there)
+   - Swipe on phones and trackpads = native horizontal scrolling
+   - Arrow keys work once the strip is clicked or tabbed into
+   - Quietly preloads the images just off screen
+   - Pauses a video that is scrolled out of view
+   - Hides the arrows if a project fits into the window anyway */
 
 document.querySelectorAll('.carousel').forEach(function (carousel) {
-  var slides = Array.prototype.slice.call(carousel.querySelectorAll('.slides > *'));
+  var slides = carousel.querySelector('.slides');
+  if (!slides) return;
+
+  var items = Array.prototype.filter.call(slides.children, function (el) {
+    return el.tagName === 'IMG' || el.tagName === 'VIDEO';
+  });
+  if (items.length === 0) return;
+
   var nav = carousel.querySelector('.carousel-nav');
-  var counter = carousel.querySelector('.counter');
   var prevBtn = carousel.querySelector('.prev');
   var nextBtn = carousel.querySelector('.next');
-  var current = 0;
 
-  if (slides.length === 0) return;
+  var FUZZ = 4; // tolerance against rounding errors
 
-  function show(index) {
-    // pause a video when leaving it
-    var old = slides[current];
-    if (old.tagName === 'VIDEO') old.pause();
-    old.hidden = true;
+  // make the strip reachable by keyboard
+  slides.tabIndex = 0;
 
-    current = (index + slides.length) % slides.length;
-    slides[current].hidden = false;
-    if (counter) counter.textContent = (current + 1) + ' / ' + slides.length;
-    preloadNext();
+  // scroll position of an item, measured from the first one
+  function posOf(el) {
+    return el.offsetLeft - items[0].offsetLeft;
   }
 
-  // quietly load the next image in the background,
-  // so clicking → feels instant
-  function preloadNext() {
-    var next = slides[(current + 1) % slides.length];
-    if (next.tagName === 'IMG' && !next.dataset.preloaded) {
-      new Image().src = next.currentSrc || next.src;
-      next.dataset.preloaded = '1';
+  function goTo(left) {
+    slides.scrollTo({ left: left, behavior: 'smooth' });
+  }
+
+  // index of the leftmost item still (partly) visible
+  function leadingIndex() {
+    var left = slides.scrollLeft;
+    for (var i = items.length - 1; i >= 0; i--) {
+      if (posOf(items[i]) <= left + FUZZ) return i;
+    }
+    return 0;
+  }
+
+  function step(direction) {
+    var left = slides.scrollLeft;
+    var target;
+
+    if (direction > 0) {
+      var upcoming = items.filter(function (el) {
+        return posOf(el) > left + FUZZ;
+      })[0];
+      target = upcoming ? posOf(upcoming) : slides.scrollWidth;
+    } else {
+      var passed = items.filter(function (el) {
+        return posOf(el) < left - FUZZ;
+      });
+      target = passed.length ? posOf(passed[passed.length - 1]) : 0;
+    }
+
+    goTo(target);
+  }
+
+  // quietly load the next two images, so stepping feels instant
+  function preload() {
+    var start = leadingIndex();
+    for (var i = start; i < Math.min(start + 3, items.length); i++) {
+      var el = items[i];
+      if (el.tagName === 'IMG' && !el.dataset.preloaded) {
+        new Image().src = el.currentSrc || el.src;
+        el.dataset.preloaded = '1';
+      }
     }
   }
 
-  slides.forEach(function (slide, i) { slide.hidden = i !== 0; });
-  if (counter) counter.textContent = '1 / ' + slides.length;
-
-  if (slides.length < 2) {
-    if (nav) nav.hidden = true;
-    return;
+  // grey out the arrows at both ends,
+  // hide them entirely if there is nothing to scroll
+  function update() {
+    var max = slides.scrollWidth - slides.clientWidth;
+    if (nav) nav.hidden = max <= 1;
+    if (prevBtn) prevBtn.disabled = slides.scrollLeft <= 1;
+    if (nextBtn) nextBtn.disabled = slides.scrollLeft >= max - 1;
+    preload();
   }
 
-  preloadNext();
+  if (prevBtn) prevBtn.addEventListener('click', function () { step(-1); });
+  if (nextBtn) nextBtn.addEventListener('click', function () { step(1); });
 
-  prevBtn.addEventListener('click', function () { show(current - 1); });
-  nextBtn.addEventListener('click', function () { show(current + 1); });
+  slides.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+    if (e.key === 'ArrowLeft')  { e.preventDefault(); step(-1); }
+  });
 
-  // click on an image (not a video, it has its own controls) = next
-  slides.forEach(function (slide) {
-    if (slide.tagName !== 'VIDEO') {
-      slide.style.cursor = 'pointer';
-      slide.addEventListener('click', function () { show(current + 1); });
+  // click on an image (not a video, it has its own controls):
+  // bring it to the left edge, or move on if it is already there
+  items.forEach(function (el) {
+    if (el.tagName === 'VIDEO') return;
+    el.style.cursor = 'pointer';
+    el.addEventListener('click', function () {
+      var mine = posOf(el);
+      if (Math.abs(slides.scrollLeft - mine) < FUZZ) step(1);
+      else goTo(mine);
+    });
+  });
+
+  // pause a video once it is mostly scrolled out of view
+  if (items.some(function (el) { return el.tagName === 'VIDEO'; }) &&
+      'IntersectionObserver' in window) {
+    var watcher = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting && !entry.target.paused) entry.target.pause();
+      });
+    }, { root: slides, threshold: 0.4 });
+
+    items.forEach(function (el) {
+      if (el.tagName === 'VIDEO') watcher.observe(el);
+    });
+  }
+
+  slides.addEventListener('scroll', update, { passive: true });
+  window.addEventListener('resize', update);
+
+  // images load lazily, so their width is only known later
+  items.forEach(function (el) {
+    if (el.tagName === 'IMG' && !el.complete) {
+      el.addEventListener('load', update, { once: true });
     }
   });
 
-  // swipe on touch screens
-  var startX = null;
-  carousel.addEventListener('touchstart', function (e) {
-    startX = e.touches[0].clientX;
-  }, { passive: true });
-  carousel.addEventListener('touchend', function (e) {
-    if (startX === null) return;
-    var diff = e.changedTouches[0].clientX - startX;
-    if (Math.abs(diff) > 40) show(current + (diff < 0 ? 1 : -1));
-    startX = null;
-  });
+  update();
 });
