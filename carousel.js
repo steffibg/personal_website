@@ -26,6 +26,23 @@ document.querySelectorAll('.carousel').forEach(function (carousel) {
   // make the strip reachable by keyboard
   slides.tabIndex = 0;
 
+  // Always start at the left. Browsers restore the scroll position of a
+  // scroll container on reload, and scroll snapping re-snaps while the
+  // lazy images are still arriving, which is what pushed a middle image
+  // into view. So the strip is pulled back to 0 until the visitor has
+  // moved it themselves.
+  var userMoved = false;
+
+  function markMoved() { userMoved = true; }
+
+  ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach(function (type) {
+    slides.addEventListener(type, markMoved, { passive: true });
+  });
+
+  function resetToStart() {
+    if (!userMoved) slides.scrollLeft = 0; // instant, not smooth
+  }
+
   // scroll position of an item, measured from the first one
   function posOf(el) {
     return el.offsetLeft - items[0].offsetLeft;
@@ -85,8 +102,8 @@ document.querySelectorAll('.carousel').forEach(function (carousel) {
     preload();
   }
 
-  if (prevBtn) prevBtn.addEventListener('click', function () { step(-1); });
-  if (nextBtn) nextBtn.addEventListener('click', function () { step(1); });
+  if (prevBtn) prevBtn.addEventListener('click', function () { markMoved(); step(-1); });
+  if (nextBtn) nextBtn.addEventListener('click', function () { markMoved(); step(1); });
 
   slides.addEventListener('keydown', function (e) {
     if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
@@ -99,6 +116,7 @@ document.querySelectorAll('.carousel').forEach(function (carousel) {
     if (el.tagName === 'VIDEO') return;
     el.style.cursor = 'pointer';
     el.addEventListener('click', function () {
+      markMoved();
       var mine = posOf(el);
       if (Math.abs(slides.scrollLeft - mine) < FUZZ) step(1);
       else goTo(mine);
@@ -122,12 +140,22 @@ document.querySelectorAll('.carousel').forEach(function (carousel) {
   slides.addEventListener('scroll', update, { passive: true });
   window.addEventListener('resize', update);
 
-  // images load lazily, so their width is only known later
+  // images load lazily, so their width is only known later:
+  // recheck the arrows and hold the strip at the left edge
+  function onImageReady() {
+    resetToStart();
+    update();
+  }
+
   items.forEach(function (el) {
     if (el.tagName === 'IMG' && !el.complete) {
-      el.addEventListener('load', update, { once: true });
+      el.addEventListener('load', onImageReady, { once: true });
+      el.addEventListener('error', onImageReady, { once: true });
     }
   });
 
+  window.addEventListener('load', onImageReady);
+
+  resetToStart();
   update();
 });
