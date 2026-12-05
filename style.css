@@ -179,7 +179,7 @@ h1, h2, h3, h4 {
 }
 
 /* ===========================================
-   PROJECT LIST + SLIDESHOW
+   PROJECT LIST + HORIZONTALER BILDSTREIFEN
    =========================================== */
 
 /* the blank space between projects */
@@ -191,26 +191,62 @@ h1, h2, h3, h4 {
   margin-bottom: 1rem;
 }
 
+/* Der Streifen ist ein normales Block-Element: er wird genau so breit
+   wie der Platz, der da ist, und nie breiter. Kein max-width mehr. */
 .carousel {
-  max-width: 690px;
   margin-right: 1rem;
 }
 
-/* Fixed height for every slideshow, so the text never jumps.
-   Change 70vh / 600px to make it taller or shorter. */
+/* Alle Bilder liegen in einer Reihe und werden auf eine gemeinsame Höhe
+   skaliert. Was nicht ins Fenster passt, wird nach rechts weggescrollt. */
 .slides {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+
   height: 70vh;
   max-height: 600px;
+
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+
+  /* ruckelfreies Einrasten pro Bild; auf 'none' setzen, wenn du
+     völlig freies Scrollen lieber magst */
+  scroll-snap-type: x proximity;
+
+  /* Luft für die Scrollbar, damit sie nicht am Bild klebt */
+  padding-bottom: 0.75rem;
 }
 
 .slides img,
 .slides video {
   display: block;
-  height: 100%;
+  flex: 0 0 auto;        /* Bilder behalten ihr Seitenverhältnis */
+  height: 100%;          /* gemeinsame Höhe, hoch wie quer */
   width: auto;
-  max-width: 100%;
-  object-fit: contain;          /* whole image visible, never cropped */
-  object-position: left top;    /* sits at the top left of the box */
+  max-width: none;       /* wichtig: Querformate dürfen breit sein */
+  object-fit: contain;
+  scroll-snap-align: start;
+}
+
+/* dezente, dünne Scrollbar */
+.slides {
+  scrollbar-width: thin;
+  scrollbar-color: #000 transparent;
+}
+
+.slides::-webkit-scrollbar {
+  height: 5px;
+}
+
+.slides::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.slides::-webkit-scrollbar-thumb {
+  background: #000;
 }
 
 /* grey stand-in boxes, delete once real images are in */
@@ -229,27 +265,13 @@ h1, h2, h3, h4 {
   display: none !important;
 }
 
+/* Pfeile werden nicht mehr gebraucht. Falls das Markup noch
+   irgendwo steht, bleibt es unsichtbar. */
 .carousel-nav {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  margin-top: 0.5rem;
+  display: none;
 }
 
-.carousel-nav button {
-  background: none;
-  border: none;
-  padding: 0;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-}
-
-.carousel-nav button:hover {
-  text-decoration: underline;
-}
-
-/* smaller slideshow on phones */
+/* niedrigerer Streifen auf dem Handy */
 @media (max-width: 768px) {
   .slides {
     height: 50vh;
