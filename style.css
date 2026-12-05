@@ -191,10 +191,19 @@ h1, h2, h3, h4 {
   margin-bottom: 1rem;
 }
 
-/* Der Streifen ist ein normales Block-Element: er wird genau so breit
-   wie der Platz, der da ist, und nie breiter. Kein max-width mehr. */
+/* Der Streifen zieht sich über die ganze Fensterbreite: die negative
+   Margin hebt das margin-left: 1rem von .page-content auf, rechts
+   steht nichts mehr. Bewusst ohne 100vw, denn 100vw rechnet die
+   vertikale Scrollbar mit und erzeugt dann einen Querscroll. */
 .carousel {
-  margin-right: 1rem;
+  margin-left: -1rem;
+  margin-right: 0;
+}
+
+/* Die Pfeile bleiben auf der Textkante stehen.
+   Für Pfeile bündig mit den Bildern: diese Zeile löschen. */
+.carousel-nav {
+  padding-left: 1rem;
 }
 
 /* Alle Bilder liegen in einer Reihe und werden auf eine gemeinsame Höhe
@@ -215,6 +224,11 @@ h1, h2, h3, h4 {
   /* ruckelfreies Einrasten pro Bild; auf 'none' setzen, wenn du
      völlig freies Scrollen lieber magst */
   scroll-snap-type: x proximity;
+
+  /* Verhindert, dass der Browser die Scrollposition "festhält",
+     während die Bilder nachladen. Das war der Grund, warum manchmal
+     ein Bild aus der Mitte zuerst zu sehen war. */
+  overflow-anchor: none;
 }
 
 .slides img,
