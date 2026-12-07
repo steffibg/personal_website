@@ -6,7 +6,7 @@
   <title>diary</title>
   <link rel="stylesheet" href="style.css" />
   <link rel="icon" type="image/png" href="star.png" />
-  <script src="video-in-view.js" defer></script>
+  <script src="carousel.js" defer></script>
 </head>
 <body>
 
@@ -15,9 +15,27 @@
 
     <article class="project">
 
-      <video class="page-video" muted loop playsinline
-             poster="images/diary/foolingarounddiary/foolingaround-poster.jpg"
-             data-mp4="videos/foolingaround/foolingaroundvideo.mp4"></video>
+      <div class="carousel">
+        <div class="slides">
+
+          <video width="800" height="600" muted loop playsinline
+                 poster="images/diary/foolingarounddiary/foolingaround-poster.jpg"
+                 data-mp4="videos/foolingaround/foolingaroundvideo.mp4"></video>
+
+          <video width="800" height="600" muted loop playsinline
+                 poster="images/diary/foolingarounddiary/foolingaround-poster2.jpg"
+                 data-mp4="videos/foolingaround/foolingaroundvideo2.mp4"></video>
+
+          <video width="800" height="600" muted loop playsinline
+                 poster="images/diary/foolingarounddiary/foolingaround-poster3.jpg"
+                 data-mp4="videos/foolingaround/foolingaroundvideo3.mp4"></video>
+
+        </div>
+        <div class="carousel-nav">
+          <button class="prev" type="button" aria-label="previous">←</button>
+          <button class="next" type="button" aria-label="next">→</button>
+        </div>
+      </div>
 
       <div class="text-block">
         <p>tba</p>
