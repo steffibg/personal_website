@@ -306,3 +306,23 @@ h1, h2, h3, h4 {
     height: 50vh;
   }
 }
+
+/* Video 
+  Gleiche Höhe wie die Bildstreifen, linke Kante bündig mit ihnen.
+   Die Breite ergibt sich aus dem Seitenverhältnis von selbst. */
+
+.page-video {
+  display: block;
+  height: 70vh;
+  max-height: 600px;
+  width: auto;
+  max-width: 100%;
+  margin-left: -1rem;
+  background: #eee;      /* solange das Standbild noch lädt */
+}
+
+@media (max-width: 768px) {
+  .page-video {
+    height: 50vh;
+  }
+}
