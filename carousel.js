@@ -5,8 +5,8 @@
    - Swipe on phones and trackpads = native horizontal scrolling
    - Arrow keys work once the strip is clicked or tabbed into
    - Quietly preloads the images just off screen
-   - Videos: only the one at the left edge loads and plays, the rest show
-     their poster. Nothing is downloaded until it is that video's turn.
+   - Videos: all of them play together, but only once the strip comes into
+     the window. Scroll the page past it and they freeze where they are.
    - Hides the arrows if a project fits into the window anyway
 
    Videos in a strip need width and height attributes (or at least a
@@ -31,7 +31,7 @@ document.querySelectorAll('.carousel').forEach(function (carousel) {
   var FUZZ = 4; // tolerance against rounding errors
 
   // ---------------------------------------------------------------
-  // when not to play videos by themselves
+  // videos
   // ---------------------------------------------------------------
 
   var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -51,6 +51,29 @@ document.querySelectorAll('.carousel').forEach(function (carousel) {
       source.type = 'video/' + format;
       video.appendChild(source);
     });
+
+    // Needed: a <source> added after the page was parsed is not picked up
+    // by every browser on its own. Without this it worked on phones and
+    // stayed blank on the desktop.
+    video.load();
+  }
+
+  function playAll() {
+    videos.forEach(function (video) {
+      video.preload = 'auto';
+      attachSource(video);
+      if (video.paused) {
+        var playing = video.play();
+        if (playing && playing.catch) playing.catch(function () {});
+      }
+    });
+  }
+
+  function freezeAll() {
+    videos.forEach(function (video) {
+      // pause only, no rewind: they stay on the frame they reached
+      if (video.dataset.loaded && !video.paused) video.pause();
+    });
   }
 
   // Visitors who asked their system for less motion, or switched on a data
@@ -62,6 +85,20 @@ document.querySelectorAll('.carousel').forEach(function (carousel) {
       video.controls = true;
       attachSource(video);
     });
+  }
+
+  // start and stop with the page, not with the strip's own scrolling
+  if (autoVideo) {
+    if ('IntersectionObserver' in window) {
+      var watcher = new IntersectionObserver(function (entries) {
+        if (entries[0].isIntersecting) playAll();
+        else freezeAll();
+      }, { rootMargin: '150px 0px' });
+
+      watcher.observe(carousel);
+    } else {
+      playAll();
+    }
   }
 
   // ---------------------------------------------------------------
@@ -125,49 +162,6 @@ document.querySelectorAll('.carousel').forEach(function (carousel) {
   }
 
   // ---------------------------------------------------------------
-  // only the leading video plays
-  // ---------------------------------------------------------------
-
-  var inWindow = true; // is this strip anywhere near the window?
-
-  function syncVideos() {
-    if (!autoVideo) return;
-
-    var lead = leadingIndex();
-
-    items.forEach(function (el, i) {
-      if (el.tagName !== 'VIDEO') return;
-
-      if (i === lead && inWindow) {
-        el.preload = 'auto';
-        attachSource(el);
-        if (el.paused) {
-          var playing = el.play();
-          if (playing && playing.catch) playing.catch(function () {});
-        }
-        return;
-      }
-
-      if (!el.dataset.loaded) return;
-      if (!el.paused) el.pause();
-      // back to the first frame, so it starts from the beginning next time
-      if (i !== lead && el.currentTime > 0) {
-        try { el.currentTime = 0; } catch (err) {}
-      }
-    });
-  }
-
-  // stop everything while the strip is far away vertically
-  if (autoVideo && 'IntersectionObserver' in window) {
-    var pageWatcher = new IntersectionObserver(function (entries) {
-      inWindow = entries[0].isIntersecting;
-      syncVideos();
-    }, { rootMargin: '150px 0px' });
-
-    pageWatcher.observe(carousel);
-  }
-
-  // ---------------------------------------------------------------
   // images: load the next couple quietly
   // ---------------------------------------------------------------
 
@@ -194,7 +188,6 @@ document.querySelectorAll('.carousel').forEach(function (carousel) {
     if (prevBtn) prevBtn.disabled = slides.scrollLeft <= 1;
     if (nextBtn) nextBtn.disabled = slides.scrollLeft >= max - 1;
     preload();
-    syncVideos();
   }
 
   if (prevBtn) prevBtn.addEventListener('click', function () { markMoved(); step(-1); });
