@@ -1,12 +1,17 @@
 /* Horizontal strip for every .carousel on the page.
    - All images/videos side by side, scaled to one shared height
-   - ← / → buttons step from image to image, arrows grey out at both ends
-   - Click on an image = scroll it to the left edge (or step on if it is already there)
+   - ← / → buttons step from item to item, arrows grey out at both ends
+   - Click on an item = scroll it to the left edge (or step on if already there)
    - Swipe on phones and trackpads = native horizontal scrolling
    - Arrow keys work once the strip is clicked or tabbed into
    - Quietly preloads the images just off screen
-   - Pauses a video that is scrolled out of view
-   - Hides the arrows if a project fits into the window anyway */
+   - Videos: only the one at the left edge loads and plays, the rest show
+     their poster. Nothing is downloaded until it is that video's turn.
+   - Hides the arrows if a project fits into the window anyway
+
+   Videos in a strip need width and height attributes (or at least a
+   poster), otherwise the browser does not know their proportions before
+   the file is loaded and the strip collapses. */
 
 document.querySelectorAll('.carousel').forEach(function (carousel) {
   var slides = carousel.querySelector('.slides');
@@ -21,16 +26,55 @@ document.querySelectorAll('.carousel').forEach(function (carousel) {
   var prevBtn = carousel.querySelector('.prev');
   var nextBtn = carousel.querySelector('.next');
 
+  var videos = items.filter(function (el) { return el.tagName === 'VIDEO'; });
+
   var FUZZ = 4; // tolerance against rounding errors
+
+  // ---------------------------------------------------------------
+  // when not to play videos by themselves
+  // ---------------------------------------------------------------
+
+  var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var conn = navigator.connection;
+  var saving = conn && conn.saveData;
+  var autoVideo = videos.length > 0 && !calm && !saving;
+
+  function attachSource(video) {
+    if (video.dataset.loaded) return;
+    video.dataset.loaded = '1';
+
+    ['webm', 'mp4'].forEach(function (format) {
+      var url = video.dataset[format];
+      if (!url) return;
+      var source = document.createElement('source');
+      source.src = url;
+      source.type = 'video/' + format;
+      video.appendChild(source);
+    });
+  }
+
+  // Visitors who asked their system for less motion, or switched on a data
+  // saver, get a play button instead. preload="none" means the file is only
+  // fetched once they press it.
+  if (videos.length && !autoVideo) {
+    videos.forEach(function (video) {
+      video.preload = 'none';
+      video.controls = true;
+      attachSource(video);
+    });
+  }
+
+  // ---------------------------------------------------------------
+  // position helpers
+  // ---------------------------------------------------------------
 
   // make the strip reachable by keyboard
   slides.tabIndex = 0;
 
   // Always start at the left. Browsers restore the scroll position of a
   // scroll container on reload, and scroll snapping re-snaps while the
-  // lazy images are still arriving, which is what pushed a middle image
-  // into view. So the strip is pulled back to 0 until the visitor has
-  // moved it themselves.
+  // lazy images are still arriving, which pushed a middle image into view.
+  // So the strip is pulled back to 0 until the visitor has moved it.
   var userMoved = false;
 
   function markMoved() { userMoved = true; }
@@ -80,7 +124,53 @@ document.querySelectorAll('.carousel').forEach(function (carousel) {
     goTo(target);
   }
 
-  // quietly load the next two images, so stepping feels instant
+  // ---------------------------------------------------------------
+  // only the leading video plays
+  // ---------------------------------------------------------------
+
+  var inWindow = true; // is this strip anywhere near the window?
+
+  function syncVideos() {
+    if (!autoVideo) return;
+
+    var lead = leadingIndex();
+
+    items.forEach(function (el, i) {
+      if (el.tagName !== 'VIDEO') return;
+
+      if (i === lead && inWindow) {
+        el.preload = 'auto';
+        attachSource(el);
+        if (el.paused) {
+          var playing = el.play();
+          if (playing && playing.catch) playing.catch(function () {});
+        }
+        return;
+      }
+
+      if (!el.dataset.loaded) return;
+      if (!el.paused) el.pause();
+      // back to the first frame, so it starts from the beginning next time
+      if (i !== lead && el.currentTime > 0) {
+        try { el.currentTime = 0; } catch (err) {}
+      }
+    });
+  }
+
+  // stop everything while the strip is far away vertically
+  if (autoVideo && 'IntersectionObserver' in window) {
+    var pageWatcher = new IntersectionObserver(function (entries) {
+      inWindow = entries[0].isIntersecting;
+      syncVideos();
+    }, { rootMargin: '150px 0px' });
+
+    pageWatcher.observe(carousel);
+  }
+
+  // ---------------------------------------------------------------
+  // images: load the next couple quietly
+  // ---------------------------------------------------------------
+
   function preload() {
     var start = leadingIndex();
     for (var i = start; i < Math.min(start + 3, items.length); i++) {
@@ -92,6 +182,10 @@ document.querySelectorAll('.carousel').forEach(function (carousel) {
     }
   }
 
+  // ---------------------------------------------------------------
+  // arrows, clicks, keys
+  // ---------------------------------------------------------------
+
   // grey out the arrows at both ends,
   // hide them entirely if there is nothing to scroll
   function update() {
@@ -100,6 +194,7 @@ document.querySelectorAll('.carousel').forEach(function (carousel) {
     if (prevBtn) prevBtn.disabled = slides.scrollLeft <= 1;
     if (nextBtn) nextBtn.disabled = slides.scrollLeft >= max - 1;
     preload();
+    syncVideos();
   }
 
   if (prevBtn) prevBtn.addEventListener('click', function () { markMoved(); step(-1); });
@@ -110,10 +205,10 @@ document.querySelectorAll('.carousel').forEach(function (carousel) {
     if (e.key === 'ArrowLeft')  { e.preventDefault(); step(-1); }
   });
 
-  // click on an image (not a video, it has its own controls):
-  // bring it to the left edge, or move on if it is already there
+  // click on an item: bring it to the left edge, or move on if it is
+  // already there. Videos with their own controls are left alone.
   items.forEach(function (el) {
-    if (el.tagName === 'VIDEO') return;
+    if (el.tagName === 'VIDEO' && el.controls) return;
     el.style.cursor = 'pointer';
     el.addEventListener('click', function () {
       markMoved();
@@ -122,20 +217,6 @@ document.querySelectorAll('.carousel').forEach(function (carousel) {
       else goTo(mine);
     });
   });
-
-  // pause a video once it is mostly scrolled out of view
-  if (items.some(function (el) { return el.tagName === 'VIDEO'; }) &&
-      'IntersectionObserver' in window) {
-    var watcher = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (!entry.isIntersecting && !entry.target.paused) entry.target.pause();
-      });
-    }, { root: slides, threshold: 0.4 });
-
-    items.forEach(function (el) {
-      if (el.tagName === 'VIDEO') watcher.observe(el);
-    });
-  }
 
   slides.addEventListener('scroll', update, { passive: true });
   window.addEventListener('resize', update);
